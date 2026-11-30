@@ -225,68 +225,72 @@ function detectFrameworkAndName(command: string, ports: number[], cwd?: string):
   return { name: execBase || 'Dev Server' };
 }
 
-function isLikelyDevProcess(commandName: string, fullCommand: string): boolean {
+// Executables that run dev servers. Matched against whole executable names,
+// never substrings, so "go" does not match "mongod" or "google".
+const DEV_EXECUTABLES = new Set([
+  'node',
+  'bun',
+  'deno',
+  'next-server',
+  'vite',
+  'esbuild',
+  'ruby',
+  'puma',
+  'rails',
+  'hyperframes',
+  'cargo',
+  'go',
+  'uvicorn',
+  'gunicorn',
+  'flask',
+  'django-admin',
+  'webpack',
+  'nodemon',
+  'ts-node',
+  'tsx',
+]);
+
+// Editor helpers and language servers that listen on ports but are not dev servers.
+const IGNORED_COMMAND_PATTERNS = [
+  'language_server',
+  'languageserver',
+  'language-server',
+  'rust-analyzer',
+  'pyright',
+  'gopls',
+  'tsserver',
+];
+
+function executableName(fullCommand: string): string {
+  const argv0 = fullCommand.trim().split(/\s+/)[0] ?? '';
+  // next-server and similar set their process title to "name (vX.Y.Z)"
+  return path.basename(argv0).toLowerCase();
+}
+
+export function isLikelyDevProcess(commandName: string, fullCommand: string): boolean {
   const lowerCmd = fullCommand.toLowerCase();
-  const lowerName = commandName.toLowerCase();
+  const argv0 = fullCommand.trim().split(/\s+/)[0] ?? '';
 
-  // If it's a known non-dev app, reject immediately
-  const ignoredPatterns = [
-    'google chrome',
-    'chrome',
-    'brave',
-    'safari',
-    'firefox',
-    'arc',
-    'slack',
-    'discord',
-    'spotify',
-    'dropbox',
-    'steam',
-    'cursor',
-    'code helper',
-    'language_server',
-    'languageserver',
-    'rust-analyzer',
-    'pyright',
-    'gopls',
-  ];
-
-  for (const pat of ignoredPatterns) {
-    if (lowerCmd.includes(pat) || lowerName.includes(pat)) {
-      return false;
-    }
+  // Anything running from inside a .app bundle is a desktop app or one of its
+  // helpers (browsers, Slack, Cursor, VS Code), even when it embeds Node.
+  if (argv0.includes('.app/')) {
+    return false;
   }
 
-  // Common developer runtimes and tools
-  const devRuntimes = [
-    'node',
-    'bun',
-    'deno',
-    'next-server',
-    'vite',
-    'esbuild',
-    'python',
-    'python3',
-    'ruby',
-    'puma',
-    'rails',
-    'hyperframes',
-    'cargo',
-    'go',
-    'uvicorn',
-    'gunicorn',
-    'flask',
-    'django',
-    'webpack',
-    'nodemon',
-    'ts-node',
-    'tsx',
-  ];
+  if (IGNORED_COMMAND_PATTERNS.some(pat => lowerCmd.includes(pat))) {
+    return false;
+  }
 
-  for (const runtime of devRuntimes) {
-    if (lowerCmd.includes(runtime) || lowerName.includes(runtime)) {
-      return true;
-    }
+  const names = [commandName.toLowerCase(), executableName(fullCommand)];
+  for (const name of names) {
+    if (DEV_EXECUTABLES.has(name)) return true;
+    // python, python3, python3.12, ...
+    if (/^python(\d+(\.\d+)*)?$/.test(name)) return true;
+  }
+
+  // Binaries built by "go run" live in a go-build temp folder.
+  if (argv0.includes('/go-build')) {
+    return true;
   }
 
   return false;

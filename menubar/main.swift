@@ -8,19 +8,18 @@ struct ZombieItem: Codable {
     let framework: String?
     let pid: Int
     let rssBytes: Int
-    let rssFormatted: string
+    let rssFormatted: String
     let cpuPercent: Double
     let uptime: String
     let ports: [Int]
+    let command: String
     let reason: String
     let killable: Bool
     
     enum CodingKeys: String, CodingKey {
-        case id, type, name, framework, pid, rssBytes, rssFormatted, cpuPercent, uptime, ports, reason, killable
+        case id, type, name, framework, pid, rssBytes, rssFormatted, cpuPercent, uptime, ports, command, reason, killable
     }
 }
-
-typealias string = String
 
 struct ScanResult: Codable {
     let items: [ZombieItem]
@@ -144,7 +143,6 @@ class GhostDevMenuDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let candidates = [
             URL(fileURLWithPath: bundlePath).deletingLastPathComponent().appendingPathComponent("../dist/bin/ghostdev.js").path,
             URL(fileURLWithPath: bundlePath).deletingLastPathComponent().appendingPathComponent("dist/bin/ghostdev.js").path,
-            "\(NSHomeDirectory())/.gemini/antigravity/scratch/ghostdev/dist/bin/ghostdev.js",
             "/usr/local/bin/ghostdev",
             "/opt/homebrew/bin/ghostdev"
         ]
@@ -154,6 +152,51 @@ class GhostDevMenuDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         return nil
+    }
+
+    func currentCommand(pid: Int) -> String? {
+        let task = Process()
+        let pipe = Pipe()
+        task.launchPath = "/bin/ps"
+        task.arguments = ["-o", "command=", "-p", "\(pid)"]
+        task.standardOutput = pipe
+        task.standardError = Pipe()
+        do {
+            try task.run()
+            task.waitUntilExit()
+        } catch {
+            return nil
+        }
+        guard task.terminationStatus == 0 else { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        let out = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return out.isEmpty ? nil : out
+    }
+
+    func runCli(arguments: [String]) {
+        let task = Process()
+        let nodePath = findNodeExecutable()
+        if let cliScript = findCliScriptPath() {
+            if cliScript.hasSuffix(".js") {
+                if nodePath == "/usr/bin/env" {
+                    task.launchPath = "/usr/bin/env"
+                    task.arguments = ["node", cliScript] + arguments
+                } else {
+                    task.launchPath = nodePath
+                    task.arguments = [cliScript] + arguments
+                }
+            } else {
+                task.launchPath = cliScript
+                task.arguments = arguments
+            }
+        } else {
+            task.launchPath = "/usr/bin/env"
+            task.arguments = ["ghostdev"] + arguments
+        }
+        task.standardOutput = Pipe()
+        task.standardError = Pipe()
+        try? task.run()
+        task.waitUntilExit()
     }
 
     func executeScan() -> ScanResult? {
@@ -351,44 +394,30 @@ class GhostDevMenuDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let task = Process()
-            task.launchPath = "/bin/kill"
-            task.arguments = ["-15", "\(item.pid)"]
-            try? task.run()
-            task.waitUntilExit()
-            
+            guard let self = self else { return }
+
+            if item.type == "dev-server" {
+                // The menu can be minutes old and the PID may now belong to a
+                // different process. Only stop it if it still runs the same command.
+                guard item.pid > 0, self.currentCommand(pid: item.pid) == item.command else {
+                    self.runScan()
+                    return
+                }
+                kill(pid_t(item.pid), SIGTERM)
+            } else {
+                // VMs are stopped through the CLI so Colima and Lima shut down cleanly
+                self.runCli(arguments: ["reap", "--only", item.id])
+            }
+
             Thread.sleep(forTimeInterval: 1.0)
-            self?.runScan()
+            self.runScan()
         }
     }
     
     @objc func reapAll() {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            let task = Process()
-            let nodePath = self.findNodeExecutable()
-            
-            if let cliScript = self.findCliScriptPath() {
-                if cliScript.hasSuffix(".js") {
-                    if nodePath == "/usr/bin/env" {
-                        task.launchPath = "/usr/bin/env"
-                        task.arguments = ["node", cliScript, "reap"]
-                    } else {
-                        task.launchPath = nodePath
-                        task.arguments = [cliScript, "reap"]
-                    }
-                } else {
-                    task.launchPath = cliScript
-                    task.arguments = ["reap"]
-                }
-            } else {
-                task.launchPath = "/usr/bin/env"
-                task.arguments = ["ghostdev", "reap"]
-            }
-            
-            try? task.run()
-            task.waitUntilExit()
-            
+            self.runCli(arguments: ["reap"])
             Thread.sleep(forTimeInterval: 1.0)
             self.runScan()
         }

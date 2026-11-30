@@ -17,6 +17,9 @@ export async function scanCommand(options: ScanOptions = {}): Promise<void> {
 
 export async function reapCommand(options: ReapOptions = {}): Promise<void> {
   const scanResult = await runFullScan(options);
+  if (options.only) {
+    scanResult.items = scanResult.items.filter(item => item.id === options.only);
+  }
 
   if (scanResult.items.length === 0) {
     if (options.json) {

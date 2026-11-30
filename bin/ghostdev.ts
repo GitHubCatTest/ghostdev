@@ -33,8 +33,10 @@ program
   .option('-m, --min-memory <mb>', 'Minimum memory in MB to reap', '50')
   .option('--no-leaks', 'Exclude macOS system memory leaks')
   .option('-j, --json', 'Output results as JSON')
+  .option('--only <id>', 'Only stop the item with this id (from scan --json)')
   .action(async (opts) => {
     await reapCommand({
+      only: opts.only,
       dryRun: opts.dryRun,
       minUptimeHours: parseFloat(opts.minUptime),
       minMemoryMb: parseFloat(opts.minMemory),
