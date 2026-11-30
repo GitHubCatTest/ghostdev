@@ -45,4 +45,5 @@ export interface ReapOptions extends ScanOptions {
   force?: boolean;
   interactive?: boolean;
   type?: ZombieType;
+  only?: string;
 }

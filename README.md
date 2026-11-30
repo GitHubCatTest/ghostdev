@@ -103,7 +103,7 @@ git clone https://github.com/GitHubCatTest/ghostdev.git && cd ghostdev && bash m
 ## What It Detects
 
 - **Web & API Servers:** Next.js, Vite, Nuxt, Astro, Remix, Django, FastAPI, Flask, Ruby on Rails, Express, and Node/Python.
-- **Container VMs:** Colima, Lima, and Docker Desktop when **zero containers** are running.
+- **Container VMs:** Colima (every profile) when **zero containers** are running, plus running Lima VMs.
 - **macOS System Leaks:** Detects when system background services like macOS Control Center leak memory (e.g. climbing past 1+ GB RAM) and provides an instant 1-click restart to reclaim memory.
 - **Protected Apps:** Automatically whitelists web browsers (Chrome, Safari, Arc), text editors (VS Code, Cursor), and IDE tools so you never lose active work.
 
@@ -116,6 +116,7 @@ git clone https://github.com/GitHubCatTest/ghostdev.git && cd ghostdev && bash m
 | `ghostdev scan` | Lists all idle dev servers, empty VMs, and wasted RAM. |
 | `ghostdev reap` | Safely stops identified background processes and frees RAM. |
 | `ghostdev reap --dry-run` | Previews what would be stopped without killing anything. |
+| `ghostdev reap --only <id>` | Stops just one item, using its id from `ghostdev scan --json`. |
 | `ghostdev restart-cc` | Restarts leaking macOS Control Center and reclaims leaked RAM (supports `--dry-run`). |
 | `ghostdev notify -t <mb>` | Sends a native Mac notification if wasted RAM exceeds threshold (default: 2048 MB) or if Control Center is leaking. |
 | `ghostdev daemon install` | Runs silently in the background and alerts you when RAM is wasted. |
@@ -125,6 +126,7 @@ git clone https://github.com/GitHubCatTest/ghostdev.git && cd ghostdev && bash m
 
 ## Safety & Privacy
 
+- **Never stops the wrong process:** Before stopping anything, GhostDev checks the process ID still runs the exact command it scanned, so a stale menu or a reused process ID can't take down something else.
 - **Never deletes code:** Dev servers are just local processes. All your files, code edits, and git branches stay 100% untouched.
 - **100% Offline & Private:** No AI, no cloud servers, and no analytics. All checks run locally via native macOS system calls.
 
